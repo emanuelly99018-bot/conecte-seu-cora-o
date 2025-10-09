@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pulseira Inteligente</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <style>
+    body {
+      background-color:#ffff
+     ; 
+      color: hsl(0, 0%, 100%);
+      font-family: "Poppins";
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    h1 {
+      color: #000000;
+      margin-bottom: 20px;
+    }
+
+    .tela {
+      display: none;
+      text-align: center;
+      padding: 40px;
+      background-color:#ffb9b9;
+      border-radius: 16px;
+      box-shadow: 0 0 10px #ff636333;
+      backdrop-filter: blur(8px);
+    }
+
+    #telaLogin {
+      display: block;
+    }
+
+    input {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      color: white;
+      padding: 10px;
+      width: 240px;
+      margin-top: 10px;
+      text-align: center;
+      outline: none;
+      font-size: 16px;
+    }
+
+    button {
+      background: #f77d7d;
+      color: #0d1117;
+      font-weight: bold;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 20px;
+      margin: 10px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    button:hover {
+      background: #d35f5f;
+      transform: scale(1.05);
+    }
+
+    #painel {
+      text-align: center;
+    }
+
+    .dados {
+      margin-top: 20px;
+    }
+
+    .bpm {
+      font-size: 42px;
+      color: #c54040;
+      font-weight: bold;
+    }
+
+    .spo2 {
+      font-size: 32px;
+      color: #c6e1ff;
+      margin-top: 20px;
+    }
+
+    .coracao {
+      color: #8a1e1e;
+      font-size: 50px;
+      animation: batimento 1s infinite;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    @keyframes batimento {
+      0% { transform: scale(1); }
+      25% { transform: scale(1.25); }
+      50% { transform: scale(1); }
+    }
+
+    .id-info {
+      color: #aaa;
+      font-size: 14px;
+      margin-bottom: 20px;
+    }
+
+    .botoes {
+      margin-top: 30px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="telaLogin" class="tela">
+    <h1>Conectar Pulseira</h1>
+    <p>Digite o ID único da sua pulseira</p>
+    <input type="text" id="idPulseira" placeholder="Ex: ESP32_AB12CD" />
+    <br />
+    <button onclick="entrar()">Entrar</button>
+  </div>
+
+  <div id="telaPainel" class="tela">
+    <h1>Monitor da Pulseira </h1>
+    <p id="mostraID" class="id-info"></p>
+
+    <div class="dados">
+      <div class="bpm">
+        <span class="coracao">💓</span>
+        <span id="bpmValor">--</span> BPM
+      </div>
+      <div class="spo2">
+        <span id="spo2Valor">--</span> % SpO₂
+      </div>
+    </div>
+
+    <div class="botoes">
+      <button onclick="enviarComando('medir')">Medir</button>
+      <button onclick="enviarComando('descansar')">Descansar</button>
+      <button onclick="sair()">Sair</button>
+    </div>
+  </div>
+
+  <script>
+    let client;
+    let pulseiraID = "";
+
+    function entrar() {
+      const id = document.getElementById("idPulseira").value.trim();
+      if (id === "") {
+        alert("Por favor, digite o ID da pulseira!");
+        return;
+      }
+
+      pulseiraID = id;
+      localStorage.setItem("pulseiraID", pulseiraID);
+      mostrarPainel();
+      conectarMQTT();
+    }
+
+    function mostrarPainel() {
+      document.getElementById("telaLogin").style.display = "none";
+      document.getElementById("telaPainel").style.display = "block";
+      document.getElementById("mostraID").innerText = "Conectado à: " + pulseiraID;
+    }
+
+    function conectarMQTT() {
+      const broker = "wss://broker.hivemq.com:8884/mqtt";
+      client = mqtt.connect(broker);
+
+      client.on("connect", () => {
+        console.log(" Conectado ao broker MQTT!");
+        const topicoBPM = `pulseira/${pulseiraID}/bpm`;
+        const topicoSPO2 = `pulseira/${pulseiraID}/spo2`;
+
+        client.subscribe(topicoBPM);
+        client.subscribe(topicoSPO2);
+      });
+
+      client.on("message", (topic, message) => {
+        const valor = message.toString();
+        if (topic.endsWith("/bpm")) {
+          document.getElementById("bpmValor").innerText = valor;
+        } else if (topic.endsWith("/spo2")) {
+          document.getElementById("spo2Valor").innerText = valor;
+        }
+      });
+    }
+
+    function enviarComando(cmd) {
+      const topico = `pulseira/${pulseiraID}/comando`;
+      client.publish(topico, cmd);
+      console.log("Comando enviado:", cmd);
+    }
+
+    function sair() {
+      localStorage.removeItem("pulseiraID");
+      location.reload();
+    }
+
+    window.onload = () => {
+      const salvo = localStorage.getItem("pulseiraID");
+      if (salvo) {
+        pulseiraID = salvo;
+        mostrarPainel();
+        conectarMQTT();
+      }
+    };
+  </script>
+</body>
+</html>
